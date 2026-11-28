@@ -1,0 +1,13 @@
+# Static site: free, no cold starts, no server, no secrets.
+services:
+  - type: web
+    name: gitpush
+    runtime: static
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer

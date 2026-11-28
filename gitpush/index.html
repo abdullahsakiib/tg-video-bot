@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; img-src 'self' data: https://avatars.githubusercontent.com; base-uri 'none'">
+  <title>GITPUSH — drag, drop, push</title>
+  <meta name="description" content="Drag & drop a folder or ZIP and push only what changed to GitHub. Runs 100% in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233B82F6'/%3E%3Cpath d='M16 24V9m0 0l-6 6m6-6l6 6' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">↑</span><b>GITPUSH</b><small>v3</small></div>
+  <div class="top-r">
+    <span id="rateBadge" class="chip hide" title="GitHub API calls left this hour"></span>
+    <button id="themeBtn" class="btn ghost sm" title="Theme">☾</button>
+    <div id="userBox" class="userbox hide">
+      <img id="userImg" alt=""><span id="userName"></span>
+      <button id="logoutBtn" class="btn ghost sm">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ LOGIN ============ -->
+  <section id="screenLogin" class="card narrow">
+    <h1>Push to GitHub in seconds.</h1>
+    <p class="muted">Drag a folder or ZIP → see exactly what changed → push only that, in one commit. Everything runs in <b>your browser</b>; your token goes only to <code>api.github.com</code>.</p>
+    <label class="lbl" for="tokenInput">GitHub token</label>
+    <input id="tokenInput" type="password" placeholder="github_pat_… or ghp_…" autocomplete="off" spellcheck="false">
+    <label class="check"><input type="checkbox" id="rememberTok"> Remember on this device</label>
+    <button id="loginBtn" class="btn primary wide">Connect</button>
+    <p id="loginErr" class="err hide"></p>
+    <details class="help">
+      <summary>How do I get a token? (30 seconds)</summary>
+      <ol>
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a>.</li>
+        <li>Repository access: choose the repos (or all). Permissions → <b>Contents: Read and write</b> (add <b>Pull requests</b> and <b>Administration</b> only if you want PRs / new repos).</li>
+        <li>Generate, copy, paste above. Prefer expiry of 30–90 days.</li>
+      </ol>
+      <p class="muted">Classic token with the <code>repo</code> scope also works.</p>
+    </details>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <div id="screenApp" class="hide">
+    <section class="card">
+      <div class="grid3">
+        <div>
+          <label class="lbl">Repository</label>
+          <div class="row">
+            <input id="repoFilter" placeholder="Filter repos…" spellcheck="false">
+          </div>
+          <select id="repoSel" size="1"></select>
+          <button id="newRepoBtn" class="link">＋ Create new repo</button>
+        </div>
+        <div>
+          <label class="lbl" for="branchSel">Branch</label>
+          <select id="branchSel"></select>
+          <label class="lbl" for="prefixInput">Folder inside repo <small class="muted">(optional)</small></label>
+          <input id="prefixInput" placeholder="e.g. docs/site  (blank = repo root)" spellcheck="false">
+        </div>
+        <div>
+          <label class="lbl">Where to commit</label>
+          <label class="check"><input type="radio" name="mode" value="direct" checked> Directly to the branch</label>
+          <label class="check"><input type="radio" name="mode" value="branch"> New branch</label>
+          <label class="check"><input type="radio" name="mode" value="pr"> New branch + Pull Request</label>
+          <input id="newBranchName" class="hide" placeholder="new-branch-name" spellcheck="false">
+        </div>
+      </div>
+      <p id="repoNote" class="muted small"></p>
+    </section>
+
+    <section id="drop" class="drop" tabindex="0">
+      <div class="drop-inner">
+        <div class="drop-ico">⬆</div>
+        <h2>Drop a folder, files or a .zip here</h2>
+        <p class="muted">GITPUSH compares with the repo and shows only what's new, changed or removed.</p>
+        <div class="row center">
+          <button class="btn" id="pickFolder">Choose folder</button>
+          <button class="btn" id="pickFiles">Choose files</button>
+          <button class="btn" id="pickZip">Choose .zip</button>
+        </div>
+        <input id="inFolder" type="file" webkitdirectory directory multiple class="hide">
+        <input id="inFiles" type="file" multiple class="hide">
+        <input id="inZip" type="file" accept=".zip" class="hide">
+      </div>
+    </section>
+
+    <section id="opts" class="card hide">
+      <div class="row wrap gap">
+        <label class="check"><input type="checkbox" id="optGitignore" checked> Respect <code>.gitignore</code></label>
+        <label class="check"><input type="checkbox" id="optSmart" checked> Skip junk (node_modules, __pycache__, *.log…)</label>
+        <label class="check"><input type="checkbox" id="optZip" checked> Extract dropped .zip</label>
+        <label class="check"><input type="checkbox" id="optKeepRoot"> Keep top folder name</label>
+        <label class="check warnc"><input type="checkbox" id="optMirror"> Mirror: delete repo files that aren't in my drop</label>
+      </div>
+    </section>
+
+    <section id="review" class="card hide">
+      <div class="row between wrap">
+        <div id="stats" class="stats"></div>
+        <div class="row gap">
+          <input id="fileSearch" placeholder="Search files…" spellcheck="false">
+          <button id="selAll" class="btn sm">All</button>
+          <button id="selNone" class="btn sm">None</button>
+        </div>
+      </div>
+      <div id="tabs" class="tabs"></div>
+      <div id="list" class="list"></div>
+      <div id="listMore" class="muted small center hide"></div>
+    </section>
+
+    <section id="pushbar" class="card pushbar hide">
+      <div class="grow">
+        <label class="lbl" for="msg">Commit message</label>
+        <input id="msg" placeholder="Update via GITPUSH" spellcheck="false">
+      </div>
+      <div>
+        <label class="lbl" for="speed">Speed</label>
+        <select id="speed">
+          <option value="3">Safe (3 parallel)</option>
+          <option value="6" selected>Fast (6 parallel)</option>
+          <option value="12">Turbo (12 parallel)</option>
+        </select>
+      </div>
+      <button id="pushBtn" class="btn primary big" disabled>Push</button>
+    </section>
+
+    <section id="progress" class="card hide">
+      <div class="row between"><b id="pgTitle">Pushing…</b><button id="cancelBtn" class="btn sm danger">Cancel</button></div>
+      <ul id="phases" class="phases"></ul>
+      <div class="bar"><div id="barFill"></div></div>
+      <div id="pgMeta" class="muted small mono"></div>
+      <div id="pgLog" class="log mono small"></div>
+    </section>
+
+    <section id="result" class="card hide"></section>
+  </div>
+</main>
+
+<footer><span class="muted small">GITPUSH · by dev.sakib · no server, no tracking — your files go from your browser straight to GitHub.</span></footer>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"><h3 id="dlgTitle"></h3><div id="dlgBody"></div><div class="row end gap rev"><button value="ok" id="dlgOk" class="btn primary">OK</button><button value="cancel" class="btn" formnovalidate>Cancel</button></div></form></dialog>
+<div id="toast" class="toast hide"></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/github.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
